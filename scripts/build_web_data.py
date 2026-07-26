@@ -27,9 +27,34 @@ WAGE_FILE = "ALC"                     # standard LCA/PERM prevailing wage
 _HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(os.path.dirname(_HERE), "web", "public", "data")
 
+# Genuine single cities whose own name contains a hyphen, so they must not be
+# split on "-" when picking the lead city. OFLC uses a double hyphen ("--") to
+# separate principal cities when one is itself hyphenated, which we handle
+# separately; this set covers the remaining case where such a city leads.
+HYPHEN_CITIES = {"Winston-Salem"}
+
 
 def _num(series):
     return pd.to_numeric(series, errors="coerce")
+
+
+def principal_city(area_name):
+    """The lead / biggest city an OFLC area represents.
+
+    "Boston-Cambridge-Newton, MA-NH"      -> "Boston"
+    "Salt Lake City-Murray, UT"           -> "Salt Lake City"
+    "Scranton--Wilkes-Barre, PA"          -> "Scranton"
+    "Winston-Salem, NC"                   -> "Winston-Salem"
+    "Sussex Delaware nonmetropolitan area"-> "Sussex Delaware (nonmetro)"
+    """
+    if "nonmetropolitan" in area_name.lower():
+        region = area_name.rsplit(" nonmetropolitan area", 1)[0].strip()
+        return f"{region} (nonmetro)"
+    lead = area_name.split(",")[0]                 # drop the state suffix
+    first = lead.split("--")[0] if "--" in lead else lead
+    if first in HYPHEN_CITIES:
+        return first
+    return first.split("-")[0].strip()
 
 
 def build_areas(geo):
@@ -46,6 +71,7 @@ def build_areas(geo):
         records.append({
             "area": r.Area,
             "name": r.name,
+            "city": principal_city(r.name),
             "state": r.state,
             "stateName": r.stateName,
             "tier": ref.tier_of(r.state),
@@ -56,6 +82,20 @@ def build_areas(geo):
             "counties": int(r.counties),
         })
     records.sort(key=lambda x: x["name"])
+    return records
+
+
+def build_counties(geo):
+    """One row per county/town, linked to its area, with its own state's tier.
+       A metro can span states (Boston = MA + NH), so tier is per county."""
+    rows = geo[["Area", "CountyTownName", "StateAb"]].drop_duplicates()
+    records = [{
+        "area": r.Area,
+        "name": r.CountyTownName,
+        "state": r.StateAb,
+        "tier": ref.tier_of(r.StateAb),
+    } for r in rows.itertuples(index=False)]
+    records.sort(key=lambda x: (x["state"], x["name"]))
     return records
 
 
@@ -100,6 +140,7 @@ def main():
     wage, geo = ref.load_tables(WAGE_FILE)
 
     areas = build_areas(geo)
+    counties = build_counties(geo)
     manifest, per_soc = build_wages(wage)
 
     soc_dir = os.path.join(OUT_DIR, "soc")
@@ -110,6 +151,7 @@ def main():
             json.dump(obj, f, separators=(",", ":"))
 
     dump(os.path.join(OUT_DIR, "areas.json"), areas)
+    dump(os.path.join(OUT_DIR, "counties.json"), counties)
     dump(os.path.join(OUT_DIR, "occupations.json"), manifest)
     dump(os.path.join(OUT_DIR, "meta.json"), {
         "wageYear": ref.WAGE_YEAR,
@@ -117,6 +159,7 @@ def main():
         "hoursPerYear": ref.HOURS_PER_YEAR,
         "generated": date.today().isoformat(),
         "areaCount": len(areas),
+        "countyCount": len(counties),
         "occupationCount": len(manifest),
         "rppYear": 2023,
         "source": "OFLC flag.dol.gov (BLS OEWS) + BEA RPP release 24-59",
@@ -126,8 +169,8 @@ def main():
         dump(os.path.join(soc_dir, f"{code}.json"),
              {"code": code, "title": title, "areas": rows})
 
-    print(f"wrote {len(areas)} areas, {len(manifest)} occupations "
-          f"({len(per_soc)} soc files) -> {OUT_DIR}")
+    print(f"wrote {len(areas)} areas, {len(counties)} counties, "
+          f"{len(manifest)} occupations ({len(per_soc)} soc files) -> {OUT_DIR}")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import { rank } from "./lib/filters";
 import { money } from "./lib/format";
 import type {
   Area,
+  County,
   FilterState,
   Meta,
   OccupationMeta,
@@ -36,6 +37,7 @@ async function getJSON<T>(path: string): Promise<T> {
 export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
+  const [counties, setCounties] = useState<County[]>([]);
   const [occupations, setOccupations] = useState<OccupationMeta[]>([]);
   const [code, setCode] = useState<string | null>(null);
   const [soc, setSoc] = useState<SocFile | null>(null);
@@ -49,11 +51,13 @@ export default function App() {
     Promise.all([
       getJSON<Meta>("data/meta.json"),
       getJSON<Area[]>("data/areas.json"),
+      getJSON<County[]>("data/counties.json"),
       getJSON<OccupationMeta[]>("data/occupations.json"),
     ])
-      .then(([m, a, o]) => {
+      .then(([m, a, c, o]) => {
         setMeta(m);
         setAreas(a);
+        setCounties(c);
         setOccupations(o);
         setCode(o.some((x) => x.code === DEFAULT_SOC) ? DEFAULT_SOC : o[0]?.code);
       })
@@ -81,9 +85,9 @@ export default function App() {
   }, [code]);
 
   const ranked = useMemo(() => {
-    if (!soc || areas.length === 0 || !meta) return [];
-    return rank(areas, soc.areas, filters, meta.hoursPerYear);
-  }, [soc, areas, filters, meta]);
+    if (!soc || areas.length === 0 || counties.length === 0 || !meta) return [];
+    return rank(areas, soc.areas, counties, filters, meta.hoursPerYear);
+  }, [soc, areas, counties, filters, meta]);
 
   useEffect(() => setLimit(50), [code, filters]);
 
@@ -104,9 +108,9 @@ export default function App() {
             <span className="title-line title-line--accent">to move</span>
           </h1>
           <p className="lede">
-            Rank every U.S. metro area by prevailing wage for a given
-            occupation — adjusted for the local cost of living, and filtered by
-            metro size and state politics.
+            Rank every U.S. county by prevailing wage for a given occupation —
+            labeled by the city it belongs to, adjusted for the local cost of
+            living, and filtered by metro size and state politics.
           </p>
         </div>
       </header>
@@ -122,7 +126,7 @@ export default function App() {
         {best && (
           <div className="stat-strip">
             <div className="stat">
-              <span className="stat-k">Areas ranked</span>
+              <span className="stat-k">Counties ranked</span>
               <span className="stat-v">{ranked.length}</span>
             </div>
             <div className="stat">
@@ -133,7 +137,9 @@ export default function App() {
             </div>
             <div className="stat stat--wide">
               <span className="stat-k">Leader</span>
-              <span className="stat-v">{best.name}</span>
+              <span className="stat-v">
+                {best.city} · {best.county}, {best.state}
+              </span>
             </div>
           </div>
         )}
@@ -146,7 +152,7 @@ export default function App() {
           {!soc && !error && <div className="loading">Loading wages…</div>}
           {soc && ranked.length === 0 && (
             <div className="loading">
-              Every area was filtered out. Loosen a filter to see results.
+              Every county was filtered out. Loosen a filter to see results.
             </div>
           )}
           {soc && ranked.length > 0 && (

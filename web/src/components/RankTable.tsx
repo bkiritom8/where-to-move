@@ -17,6 +17,8 @@ const TIER_SHORT: Record<Tier, string> = {
   "Not red": "Not red",
 };
 
+const rowKey = (r: RankedRow): string => `${r.area}::${r.county}::${r.state}`;
+
 /** Primary metric cell: manages its own count-up so React never fights anime
  *  over the text node. */
 function Figure({ value }: { value: number | null }) {
@@ -52,7 +54,7 @@ export function RankTable({ rows, costAdjust, occKey, limit, onLimit }: Props) {
 
   useLayoutEffect(() => {
     const entries = visible
-      .map((r) => ({ key: r.area, el: rowEls.current.get(r.area)! }))
+      .map((r) => ({ key: rowKey(r), el: rowEls.current.get(rowKey(r))! }))
       .filter((e) => e.el);
 
     if (lastOcc.current !== occKey) {
@@ -75,7 +77,7 @@ export function RankTable({ rows, costAdjust, occKey, limit, onLimit }: Props) {
         <thead>
           <tr>
             <th className="col-rank">#</th>
-            <th className="col-area">Metro area</th>
+            <th className="col-area">City · county</th>
             <th className="col-num">Metro pop</th>
             <th className="col-num">RPP</th>
             <th className="col-num">Hourly</th>
@@ -88,22 +90,26 @@ export function RankTable({ rows, costAdjust, occKey, limit, onLimit }: Props) {
           </tr>
         </thead>
         <tbody>
-          {visible.map((r, i) => (
+          {visible.map((r, i) => {
+            const key = rowKey(r);
+            return (
             <tr
-              key={r.area}
+              key={key}
               ref={(el) => {
-                if (el) rowEls.current.set(r.area, el);
-                else rowEls.current.delete(r.area);
+                if (el) rowEls.current.set(key, el);
+                else rowEls.current.delete(key);
               }}
             >
               <td className="col-rank">
                 <span className="rank-num">{i + 1}</span>
               </td>
               <td className="col-area">
-                <span className="area-name">{r.name}</span>
+                <span className="area-name">{r.city}</span>
                 <span className="area-meta">
                   <span className={TIER_CLASS[r.tier]}>{TIER_SHORT[r.tier]}</span>
-                  <span className="area-counties">{r.counties} counties</span>
+                  <span className="area-counties">
+                    {r.county}, {r.state}
+                  </span>
                 </span>
               </td>
               <td className="col-num dim">{pop(r.msaPop)}</td>
@@ -132,13 +138,14 @@ export function RankTable({ rows, costAdjust, occKey, limit, onLimit }: Props) {
                 </>
               )}
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
 
       {rows.length > limit && (
         <button className="show-more" onClick={() => onLimit(limit + 50)}>
-          Show more — {rows.length - limit} areas hidden
+          Show more — {rows.length - limit} counties hidden
         </button>
       )}
       <p className="table-foot">

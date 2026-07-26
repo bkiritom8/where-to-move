@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { applyFilters, derive, join, rank, sortRows } from "./filters";
-import type { Area, FilterState, RankedRow, SocWage } from "./types";
+import type {
+  Area,
+  County,
+  FilterState,
+  JoinedCounty,
+  RankedRow,
+  SocWage,
+} from "./types";
 
 const area = (over: Partial<Area>): Area => ({
   area: "0",
   name: "Test, XX",
+  city: "Test",
   state: "XX",
   stateName: "Test",
   tier: "Not red",
@@ -25,6 +33,31 @@ const wage = (over: Partial<SocWage>): SocWage => ({
   ...over,
 });
 
+const county = (over: Partial<County>): County => ({
+  area: "0",
+  name: "Test County",
+  state: "XX",
+  tier: "Not red",
+  ...over,
+});
+
+const joined = (over: Partial<JoinedCounty>): JoinedCounty => ({
+  area: "0",
+  city: "Test",
+  county: "Test County",
+  state: "XX",
+  tier: "Not red",
+  nonmetro: false,
+  msaPop: null,
+  rpp: 100,
+  rppSource: "BEA metro",
+  l1: 10,
+  l2: 20,
+  l3: 30,
+  l4: 40,
+  ...over,
+});
+
 const filters = (over: Partial<FilterState>): FilterState => ({
   hideTrifecta: false,
   includePartial: false,
@@ -38,10 +71,40 @@ const filters = (over: Partial<FilterState>): FilterState => ({
 });
 
 describe("join", () => {
-  it("matches wages to areas by code and drops unmatched wages", () => {
-    const areas = [area({ area: "1" }), area({ area: "2" })];
-    const wages = [wage({ area: "1" }), wage({ area: "99" })];
-    const out = join(areas, wages);
+  it("expands each area into its counties, inheriting area wage + metadata", () => {
+    const areas = [area({ area: "1", city: "Boston" })];
+    const wages = [wage({ area: "1", l3: 50 })];
+    const counties = [
+      county({ area: "1", name: "Norfolk County", state: "MA" }),
+      county({ area: "1", name: "Rockingham County", state: "NH" }),
+    ];
+    const out = join(areas, wages, counties);
+    expect(out).toHaveLength(2);
+    expect(out.map((r) => r.county)).toEqual([
+      "Norfolk County",
+      "Rockingham County",
+    ]);
+    expect(out.every((r) => r.city === "Boston" && r.l3 === 50)).toBe(true);
+  });
+
+  it("keeps each county's own state tier (metros can span states)", () => {
+    const out = join(
+      [area({ area: "1" })],
+      [wage({ area: "1" })],
+      [
+        county({ area: "1", state: "MA", tier: "Not red" }),
+        county({ area: "1", state: "NH", tier: "B - partly R" }),
+      ],
+    );
+    expect(out.map((r) => r.tier)).toEqual(["Not red", "B - partly R"]);
+  });
+
+  it("drops counties whose area has no wage for this occupation", () => {
+    const out = join(
+      [area({ area: "1" }), area({ area: "2" })],
+      [wage({ area: "1" })],
+      [county({ area: "1" }), county({ area: "2" })],
+    );
     expect(out).toHaveLength(1);
     expect(out[0].area).toBe("1");
   });
@@ -49,15 +112,15 @@ describe("join", () => {
 
 describe("applyFilters", () => {
   const rows = [
-    { ...area({ area: "a", tier: "A - always R" }), ...wage({ area: "a" }) },
-    { ...area({ area: "b", tier: "B - partly R" }), ...wage({ area: "b" }) },
-    { ...area({ area: "t", tier: "Territory" }), ...wage({ area: "t" }) },
-    { ...area({ area: "n", tier: "Not red" }), ...wage({ area: "n" }) },
+    joined({ county: "a", tier: "A - always R" }),
+    joined({ county: "b", tier: "B - partly R" }),
+    joined({ county: "t", tier: "Territory" }),
+    joined({ county: "n", tier: "Not red" }),
   ];
 
   it("hideTrifecta drops tier-A only by default", () => {
     const out = applyFilters(rows, filters({ hideTrifecta: true }));
-    expect(out.map((r) => r.area).sort()).toEqual(["b", "n", "t"]);
+    expect(out.map((r) => r.county).sort()).toEqual(["b", "n", "t"]);
   });
 
   it("includePartial also drops tier-B", () => {
@@ -65,7 +128,7 @@ describe("applyFilters", () => {
       rows,
       filters({ hideTrifecta: true, includePartial: true }),
     );
-    expect(out.map((r) => r.area).sort()).toEqual(["n", "t"]);
+    expect(out.map((r) => r.county).sort()).toEqual(["n", "t"]);
   });
 
   it("keepTerritories=false drops territories when hiding", () => {
@@ -73,51 +136,58 @@ describe("applyFilters", () => {
       rows,
       filters({ hideTrifecta: true, keepTerritories: false }),
     );
-    expect(out.map((r) => r.area).sort()).toEqual(["b", "n"]);
+    expect(out.map((r) => r.county).sort()).toEqual(["b", "n"]);
   });
 
-  it("metroOnly drops nonmetropolitan areas", () => {
+  it("metroOnly drops nonmetropolitan counties", () => {
     const r = [
-      { ...area({ area: "m", nonmetro: false }), ...wage({ area: "m" }) },
-      { ...area({ area: "r", nonmetro: true }), ...wage({ area: "r" }) },
+      joined({ county: "m", nonmetro: false }),
+      joined({ county: "r", nonmetro: true }),
     ];
     const out = applyFilters(r, filters({ metroOnly: true }));
-    expect(out.map((x) => x.area)).toEqual(["m"]);
+    expect(out.map((x) => x.county)).toEqual(["m"]);
   });
 
   it("minMetroPop drops small and unknown-population metros", () => {
     const r = [
-      { ...area({ area: "big", msaPop: 3_000_000 }), ...wage({ area: "big" }) },
-      { ...area({ area: "small", msaPop: 800_000 }), ...wage({ area: "small" }) },
-      { ...area({ area: "unknown", msaPop: null }), ...wage({ area: "unknown" }) },
+      joined({ county: "big", msaPop: 3_000_000 }),
+      joined({ county: "small", msaPop: 800_000 }),
+      joined({ county: "unknown", msaPop: null }),
     ];
     const out = applyFilters(r, filters({ minMetroPop: 1_000_000 }));
-    expect(out.map((x) => x.area)).toEqual(["big"]);
+    expect(out.map((x) => x.county)).toEqual(["big"]);
   });
 });
 
 describe("derive", () => {
   it("computes annual and cost-adjusted at the chosen level", () => {
-    const rows = [{ ...area({ rpp: 125 }), ...wage({ l3: 50 }) }];
-    const [d] = derive(rows, "l3", 2080);
+    const [d] = derive([joined({ rpp: 125, l3: 50 })], "l3", 2080);
     expect(d.hourly).toBe(50);
     expect(d.annual).toBe(104_000);
     expect(d.costAdjusted).toBe(83_200); // 104000 / 1.25
   });
 
   it("leaves cost-adjusted null when RPP is missing", () => {
-    const rows = [{ ...area({ rpp: null }), ...wage({}) }];
-    expect(derive(rows, "l3", 2080)[0].costAdjusted).toBeNull();
+    expect(derive([joined({ rpp: null })], "l3", 2080)[0].costAdjusted).toBeNull();
   });
 });
 
 describe("sortRows", () => {
-  const mk = (name: string, annual: number, costAdjusted: number | null) =>
-    ({ ...area({ name }), ...wage({}), hourly: 0, annual, costAdjusted }) as RankedRow;
+  const mk = (
+    city: string,
+    county: string,
+    annual: number,
+    costAdjusted: number | null,
+  ): RankedRow => ({
+    ...joined({ city, county }),
+    hourly: 0,
+    annual,
+    costAdjusted,
+  });
 
   it("sorts ascending by nominal annual", () => {
     const out = sortRows(
-      [mk("B", 200, 200), mk("A", 100, 100)],
+      [mk("B", "b", 200, 200), mk("A", "a", 100, 100)],
       filters({ ascending: true }),
     );
     expect(out.map((r) => r.annual)).toEqual([100, 200]);
@@ -125,35 +195,56 @@ describe("sortRows", () => {
 
   it("sorts by cost-adjusted when requested", () => {
     const out = sortRows(
-      [mk("A", 100, 300), mk("B", 200, 150)],
+      [mk("A", "a", 100, 300), mk("B", "b", 200, 150)],
       filters({ costAdjust: true, ascending: true }),
     );
-    expect(out.map((r) => r.name)).toEqual(["B", "A"]);
+    expect(out.map((r) => r.city)).toEqual(["B", "A"]);
+  });
+
+  it("clusters equal-wage counties by city then county name", () => {
+    const out = sortRows(
+      [
+        mk("Boston", "Suffolk County", 100, 100),
+        mk("Boston", "Norfolk County", 100, 100),
+        mk("Akron", "Summit County", 100, 100),
+      ],
+      filters({ ascending: true }),
+    );
+    expect(out.map((r) => `${r.city}/${r.county}`)).toEqual([
+      "Akron/Summit County",
+      "Boston/Norfolk County",
+      "Boston/Suffolk County",
+    ]);
   });
 
   it("pushes null cost-adjusted rows to the end regardless of direction", () => {
     const out = sortRows(
-      [mk("A", 100, null), mk("B", 200, 150)],
+      [mk("A", "a", 100, null), mk("B", "b", 200, 150)],
       filters({ costAdjust: true, ascending: false }),
     );
-    expect(out.map((r) => r.name)).toEqual(["B", "A"]);
+    expect(out.map((r) => r.city)).toEqual(["B", "A"]);
   });
 });
 
 describe("rank (full pipeline)", () => {
-  it("joins, filters, derives, and ranks cheapest-first", () => {
+  it("joins, filters red states, derives, and ranks counties cheapest-first", () => {
     const areas = [
-      area({ area: "1", name: "Cheap, NY", tier: "Not red", rpp: 100 }),
-      area({ area: "2", name: "Red, TX", tier: "A - always R", rpp: 100 }),
-      area({ area: "3", name: "Pricey, CA", tier: "Not red", rpp: 100 }),
+      area({ area: "1", city: "Cheap", tier: "Not red", rpp: 100 }),
+      area({ area: "2", city: "Red", tier: "A - always R", rpp: 100 }),
+      area({ area: "3", city: "Pricey", tier: "Not red", rpp: 100 }),
     ];
     const wages = [
       wage({ area: "1", l3: 30 }),
       wage({ area: "2", l3: 10 }),
       wage({ area: "3", l3: 50 }),
     ];
-    const out = rank(areas, wages, filters({ hideTrifecta: true }), 2080);
-    expect(out.map((r) => r.name)).toEqual(["Cheap, NY", "Pricey, CA"]);
+    const counties = [
+      county({ area: "1", name: "C1", state: "NY", tier: "Not red" }),
+      county({ area: "2", name: "C2", state: "TX", tier: "A - always R" }),
+      county({ area: "3", name: "C3", state: "CA", tier: "Not red" }),
+    ];
+    const out = rank(areas, wages, counties, filters({ hideTrifecta: true }), 2080);
+    expect(out.map((r) => r.city)).toEqual(["Cheap", "Pricey"]);
     expect(out[0].annual).toBe(30 * 2080);
   });
 });

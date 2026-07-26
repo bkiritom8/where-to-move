@@ -2,17 +2,27 @@
 
 export type Tier = "A - always R" | "B - partly R" | "Territory" | "Not red";
 
+export type RppSource = "BEA metro" | "BEA state (proxy)" | "not published";
+
 export interface Area {
   area: string;
-  name: string;
+  name: string; // full OFLC area name, e.g. "Boston-Cambridge-Newton, MA-NH"
+  city: string; // representative / biggest city, e.g. "Boston"
   state: string;
   stateName: string;
   tier: Tier;
   nonmetro: boolean;
   msaPop: number | null;
   rpp: number | null;
-  rppSource: "BEA metro" | "BEA state (proxy)" | "not published";
+  rppSource: RppSource;
   counties: number;
+}
+
+export interface County {
+  area: string; // links to Area.area
+  name: string; // county/town name, e.g. "Norfolk County"
+  state: string; // the county's own state (metros can span states)
+  tier: Tier; // political tier of the county's state
 }
 
 export interface SocWage {
@@ -48,8 +58,25 @@ export interface Meta {
 
 export type WageLevel = "l1" | "l2" | "l3" | "l4";
 
-// A joined area+wage row, with derived annual/cost-adjusted figures.
-export interface RankedRow extends Area {
+// A county joined to its area's wage + cost-of-living, before deriving figures.
+export interface JoinedCounty {
+  area: string;
+  city: string;
+  county: string;
+  state: string;
+  tier: Tier;
+  nonmetro: boolean;
+  msaPop: number | null;
+  rpp: number | null;
+  rppSource: RppSource;
+  l1: number;
+  l2: number;
+  l3: number;
+  l4: number;
+}
+
+// A ranked county row with derived annual / cost-adjusted figures.
+export interface RankedRow extends JoinedCounty {
   hourly: number; // hourly wage at the selected level
   annual: number; // hourly * hoursPerYear
   costAdjusted: number | null; // annual / (rpp / 100), null if no RPP
