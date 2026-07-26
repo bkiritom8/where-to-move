@@ -590,10 +590,83 @@ tbody tr:nth-child(-n + 3) .rank-num {
 .tier--n {
   color: var(--tier-n);
 }
+.tier--mixed {
+  color: var(--paper-dim);
+}
 .area-counties {
   font-family: var(--mono);
   font-size: 0.66rem;
   color: var(--paper-faint);
+}
+.area-metro {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  color: var(--paper-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 20rem;
+}
+
+/* county disclosure */
+.county-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.4rem 0.1rem 0.2rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--paper-dim);
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.county-toggle:hover {
+  background: var(--ink-700);
+  color: var(--paper);
+}
+.chev {
+  display: inline-block;
+  transition: transform 0.18s ease;
+  color: var(--amber);
+  font-size: 0.6rem;
+}
+.chev.is-open {
+  transform: rotate(90deg);
+}
+tr.grp.is-open {
+  background: var(--ink-750);
+}
+tr.expand-row td {
+  padding: 0 1rem 0.9rem;
+  background: var(--ink-750);
+}
+.county-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.county-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--ink-800);
+  font-size: 0.74rem;
+  color: var(--paper-dim);
+}
+.county-chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.county-chip .dot::before {
+  content: none;
 }
 
 .col-num {

@@ -6,6 +6,7 @@ import type {
   Area,
   County,
   FilterState,
+  GroupRow,
   JoinedCounty,
   RankedRow,
   SocWage,
@@ -32,6 +33,7 @@ export function join(
     out.push({
       area: c.area,
       city: a.city,
+      metro: a.name,
       county: c.name,
       state: c.state,
       tier: c.tier,
@@ -107,7 +109,38 @@ export function sortRows(rows: RankedRow[], f: FilterState): RankedRow[] {
   });
 }
 
-/** Full pipeline: join -> filter -> derive -> sort. */
+/** Collapse consecutive rows of the same metro (identical wage + city) into one
+ *  group, preserving order and gathering the counties. */
+export function collapse(rows: RankedRow[]): GroupRow[] {
+  const groups: GroupRow[] = [];
+  for (const r of rows) {
+    const last = groups[groups.length - 1];
+    if (last && last.area === r.area) {
+      last.counties.push({ name: r.county, state: r.state, tier: r.tier });
+      if (!last.states.includes(r.state)) last.states.push(r.state);
+      if (last.tier !== "Mixed" && last.tier !== r.tier) last.tier = "Mixed";
+      continue;
+    }
+    groups.push({
+      area: r.area,
+      city: r.city,
+      metro: r.metro,
+      states: [r.state],
+      tier: r.tier,
+      nonmetro: r.nonmetro,
+      msaPop: r.msaPop,
+      rpp: r.rpp,
+      rppSource: r.rppSource,
+      hourly: r.hourly,
+      annual: r.annual,
+      costAdjusted: r.costAdjusted,
+      counties: [{ name: r.county, state: r.state, tier: r.tier }],
+    });
+  }
+  return groups;
+}
+
+/** Full pipeline: join -> filter -> derive -> sort. Collapse separately. */
 export function rank(
   areas: Area[],
   wages: SocWage[],

@@ -99,8 +99,9 @@ def build_counties(geo):
     return records
 
 
-def build_wages(wage):
-    """(occupations manifest, {code: per-area wage rows})."""
+def build_wages(wage, valid_areas):
+    """(occupations manifest, {code: per-area wage rows}), limited to
+       valid_areas (territories already dropped)."""
     w = wage.copy()
     for lvl in ("Level1", "Level2", "Level3", "Level4"):
         w[lvl] = _num(w[lvl])
@@ -108,6 +109,7 @@ def build_wages(wage):
     # "High Wage" rows carry only a capped average, no level estimates.
     label = w.get("Label", pd.Series("", index=w.index)).fillna("")
     w = w[label != "High Wage"]
+    w = w[w["Area"].isin(valid_areas)]
     w = w.dropna(subset=["Level1", "Level2", "Level3", "Level4"])
     w["SocCode"] = w["SocCode"].str.strip()
 
@@ -139,9 +141,13 @@ def main():
     print(f"reading OFLC {WAGE_FILE} data from {ref.DATA_DIR} ...")
     wage, geo = ref.load_tables(WAGE_FILE)
 
+    # Drop U.S. territories (PR, GU, VI) everywhere.
+    geo = geo[~geo["StateAb"].isin(ref.TERRITORIES)]
+    valid_areas = set(geo["Area"])
+
     areas = build_areas(geo)
     counties = build_counties(geo)
-    manifest, per_soc = build_wages(wage)
+    manifest, per_soc = build_wages(wage, valid_areas)
 
     soc_dir = os.path.join(OUT_DIR, "soc")
     os.makedirs(soc_dir, exist_ok=True)

@@ -62,6 +62,7 @@ export type WageLevel = "l1" | "l2" | "l3" | "l4";
 export interface JoinedCounty {
   area: string;
   city: string;
+  metro: string; // full OFLC area name, e.g. "Boston-Cambridge-Newton, MA-NH"
   county: string;
   state: string;
   tier: Tier;
@@ -80,6 +81,30 @@ export interface RankedRow extends JoinedCounty {
   hourly: number; // hourly wage at the selected level
   annual: number; // hourly * hoursPerYear
   costAdjusted: number | null; // annual / (rpp / 100), null if no RPP
+}
+
+export interface CountyRef {
+  name: string;
+  state: string;
+  tier: Tier;
+}
+
+// Consecutive same-metro county rows collapsed into one group. Wage and
+// cost-of-living are identical across the group; the counties are listed.
+export interface GroupRow {
+  area: string;
+  city: string;
+  metro: string;
+  states: string[]; // distinct states present after filtering
+  tier: Tier | "Mixed"; // uniform tier, or "Mixed" for a multi-state metro
+  nonmetro: boolean;
+  msaPop: number | null;
+  rpp: number | null;
+  rppSource: RppSource;
+  hourly: number;
+  annual: number;
+  costAdjusted: number | null;
+  counties: CountyRef[];
 }
 
 export interface FilterState {

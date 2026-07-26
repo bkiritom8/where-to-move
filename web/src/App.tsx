@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { OccupationPicker } from "./components/OccupationPicker";
 import { Controls } from "./components/Controls";
 import { RankTable } from "./components/RankTable";
-import { rank } from "./lib/filters";
+import { collapse, rank } from "./lib/filters";
 import { money } from "./lib/format";
 import type {
   Area,
@@ -89,11 +89,13 @@ export default function App() {
     return rank(areas, soc.areas, counties, filters, meta.hoursPerYear);
   }, [soc, areas, counties, filters, meta]);
 
+  const groups = useMemo(() => collapse(ranked), [ranked]);
+
   useEffect(() => setLimit(50), [code, filters]);
 
   const patch = (p: Partial<FilterState>) => setFilters((f) => ({ ...f, ...p }));
 
-  const best = ranked[0];
+  const best = groups[0];
   const metric = filters.costAdjust ? "cost-adjusted" : "annual";
 
   return (
@@ -126,8 +128,10 @@ export default function App() {
         {best && (
           <div className="stat-strip">
             <div className="stat">
-              <span className="stat-k">Counties ranked</span>
-              <span className="stat-v">{ranked.length}</span>
+              <span className="stat-k">Cities · counties</span>
+              <span className="stat-v">
+                {groups.length} · {ranked.length}
+              </span>
             </div>
             <div className="stat">
               <span className="stat-k">Top {metric}</span>
@@ -137,9 +141,7 @@ export default function App() {
             </div>
             <div className="stat stat--wide">
               <span className="stat-k">Leader</span>
-              <span className="stat-v">
-                {best.city} · {best.county}, {best.state}
-              </span>
+              <span className="stat-v">{best.city}</span>
             </div>
           </div>
         )}
@@ -155,9 +157,9 @@ export default function App() {
               Every county was filtered out. Loosen a filter to see results.
             </div>
           )}
-          {soc && ranked.length > 0 && (
+          {soc && groups.length > 0 && (
             <RankTable
-              rows={ranked}
+              rows={groups}
               costAdjust={filters.costAdjust}
               occKey={`${code}`}
               limit={limit}

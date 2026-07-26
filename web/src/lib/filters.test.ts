@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, derive, join, rank, sortRows } from "./filters";
+import { applyFilters, collapse, derive, join, rank, sortRows } from "./filters";
 import type {
   Area,
   County,
@@ -44,6 +44,7 @@ const county = (over: Partial<County>): County => ({
 const joined = (over: Partial<JoinedCounty>): JoinedCounty => ({
   area: "0",
   city: "Test",
+  metro: "Test, XX",
   county: "Test County",
   state: "XX",
   tier: "Not red",
@@ -223,6 +224,64 @@ describe("sortRows", () => {
       filters({ costAdjust: true, ascending: false }),
     );
     expect(out.map((r) => r.city)).toEqual(["B", "A"]);
+  });
+});
+
+describe("collapse", () => {
+  const row = (
+    area: string,
+    city: string,
+    countyName: string,
+    state: string,
+    over: Partial<RankedRow> = {},
+  ): RankedRow => ({
+    ...joined({ area, city, county: countyName, state }),
+    hourly: 30,
+    annual: 62_400,
+    costAdjusted: 62_400,
+    ...over,
+  });
+
+  it("merges consecutive same-metro counties into one group", () => {
+    const groups = collapse([
+      row("1", "Boston", "Suffolk County", "MA"),
+      row("1", "Boston", "Norfolk County", "MA"),
+      row("2", "Akron", "Summit County", "OH"),
+    ]);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].city).toBe("Boston");
+    expect(groups[0].counties.map((c) => c.name)).toEqual([
+      "Suffolk County",
+      "Norfolk County",
+    ]);
+    expect(groups[1].city).toBe("Akron");
+    expect(groups[1].counties).toHaveLength(1);
+  });
+
+  it("aggregates distinct states and flags a mixed tier", () => {
+    const [g] = collapse([
+      row("1", "Boston", "Norfolk County", "MA", { tier: "Not red" }),
+      row("1", "Boston", "Rockingham County", "NH", { tier: "B - partly R" }),
+    ]);
+    expect(g.states).toEqual(["MA", "NH"]);
+    expect(g.tier).toBe("Mixed");
+  });
+
+  it("keeps a uniform tier when all counties share it", () => {
+    const [g] = collapse([
+      row("1", "Boston", "Norfolk County", "MA", { tier: "Not red" }),
+      row("1", "Boston", "Suffolk County", "MA", { tier: "Not red" }),
+    ]);
+    expect(g.tier).toBe("Not red");
+  });
+
+  it("does not merge the same metro if separated by another (preserves rank order)", () => {
+    const groups = collapse([
+      row("1", "Boston", "Suffolk County", "MA"),
+      row("2", "Akron", "Summit County", "OH"),
+      row("1", "Boston", "Norfolk County", "MA"),
+    ]);
+    expect(groups.map((g) => g.city)).toEqual(["Boston", "Akron", "Boston"]);
   });
 });
 
