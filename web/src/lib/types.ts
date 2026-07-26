@@ -1,0 +1,81 @@
+// Shapes mirror the JSON emitted by scripts/build_web_data.py.
+
+export type Tier = "A - always R" | "B - partly R" | "Territory" | "Not red";
+
+export interface Area {
+  area: string;
+  name: string;
+  state: string;
+  stateName: string;
+  tier: Tier;
+  nonmetro: boolean;
+  msaPop: number | null;
+  rpp: number | null;
+  rppSource: "BEA metro" | "BEA state (proxy)" | "not published";
+  counties: number;
+}
+
+export interface SocWage {
+  area: string;
+  l1: number;
+  l2: number;
+  l3: number;
+  l4: number;
+}
+
+export interface SocFile {
+  code: string;
+  title: string;
+  areas: SocWage[];
+}
+
+export interface OccupationMeta {
+  code: string;
+  title: string;
+  areas: number;
+}
+
+export interface Meta {
+  wageYear: string;
+  wageFile: string;
+  hoursPerYear: number;
+  generated: string;
+  areaCount: number;
+  occupationCount: number;
+  rppYear: number;
+  source: string;
+}
+
+export type WageLevel = "l1" | "l2" | "l3" | "l4";
+
+// A joined area+wage row, with derived annual/cost-adjusted figures.
+export interface RankedRow extends Area {
+  hourly: number; // hourly wage at the selected level
+  annual: number; // hourly * hoursPerYear
+  costAdjusted: number | null; // annual / (rpp / 100), null if no RPP
+}
+
+export interface FilterState {
+  hideTrifecta: boolean; // drop tier-A (always Republican) states
+  includePartial: boolean; // also drop tier-B (partly Republican) states
+  keepTerritories: boolean;
+  metroOnly: boolean; // drop OFLC nonmetropolitan areas
+  minMetroPop: number | null; // require MSA population >= this (null = off)
+  level: WageLevel;
+  costAdjust: boolean; // rank on cost-adjusted wage instead of nominal
+  ascending: boolean; // cheapest first
+}
+
+export const LEVEL_LABELS: Record<WageLevel, string> = {
+  l1: "Level 1 · 17th pctile",
+  l2: "Level 2 · 34th pctile",
+  l3: "Level 3 · median",
+  l4: "Level 4 · 67th pctile",
+};
+
+export const METRO_POP_OPTIONS: { label: string; value: number | null }[] = [
+  { label: "Any metro", value: null },
+  { label: "500K+", value: 500_000 },
+  { label: "1M+", value: 1_000_000 },
+  { label: "2.4M+ · Pittsburgh bar", value: 2_400_000 },
+];

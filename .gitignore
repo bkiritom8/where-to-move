@@ -1,0 +1,24 @@
+# macOS
+.DS_Store
+
+# OFLC source data (large; download from flag.dol.gov instead of committing)
+OFLC_Wages_*/
+
+# Generated output
+oflc_*_filtered.csv
+oflc_*_filtered.xlsx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Node / web app (web/public/data/** IS committed — it's the deployed dataset)
+web/node_modules/
+web/dist/
+web/vite.config.d.ts
+*.tsbuildinfo
+.vite/
