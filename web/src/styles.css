@@ -486,6 +486,7 @@ body {
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
+  overflow-x: auto; /* safety net: never clip the salary, scroll if needed */
   background: var(--ink-800);
 }
 .rank-table {
@@ -733,6 +734,19 @@ td.col-num .fig {
 }
 
 /* ---- responsive ------------------------------------------------------- */
+/* Tablets / large phones: drop the two least-important numeric columns. */
+@media (max-width: 900px) {
+  .rank-table th.col-num:nth-child(3),
+  .rank-table td.col-num:nth-child(3), /* Metro pop */
+  .rank-table th.col-num:nth-child(5),
+  .rank-table td.col-num:nth-child(5) {
+    /* Hourly */
+    display: none;
+  }
+  .col-area {
+    min-width: 11rem;
+  }
+}
 @media (max-width: 860px) {
   .layout {
     grid-template-columns: 1fr;
@@ -747,18 +761,51 @@ td.col-num .fig {
     display: none;
   }
 }
-@media (max-width: 560px) {
+/* Phones: keep only rank, city, and the ranked salary so it always fits. */
+@media (max-width: 680px) {
   .controls {
     grid-template-columns: 1fr;
   }
-  .rank-table th.col-num:nth-child(3),
-  .rank-table td.col-num:nth-child(3),
-  .rank-table th.col-num:nth-child(5),
-  .rank-table td.col-num:nth-child(5) {
+  .rank-table th.col-num:not(.is-primary),
+  .rank-table td.col-num.dim {
     display: none;
+  }
+  .col-area {
+    min-width: 0;
+  }
+  .area-metro {
+    display: none;
+  }
+  .rank-table th,
+  .rank-table td {
+    padding: 0.72rem 0.7rem;
+  }
+  .rank-table thead th {
+    font-size: 0.56rem;
+    letter-spacing: 0.1em;
+  }
+  .area-name {
+    font-size: 0.98rem;
+  }
+  .area-meta {
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
+  }
+  .fig--primary {
+    font-size: 1.12rem;
   }
   .stat-strip {
     flex-basis: 100%;
+  }
+  .app {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+/* Very narrow: let the primary salary header wrap rather than force scroll. */
+@media (max-width: 380px) {
+  .rank-table thead th.is-primary {
+    white-space: normal;
   }
 }
 
